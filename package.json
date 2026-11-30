@@ -9,9 +9,9 @@
   ],
   "overrides": {
     "nanoid": "6.0.2",
-    "undici": "8.12.4"
+    "undici": "8.13.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8"
+    "@biomejs/biome": "2.6.9"
   }
 }
