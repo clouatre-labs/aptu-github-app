@@ -6,6 +6,10 @@ name: Scan Security
 on:
   workflow_call:
     inputs:
+      runner-label:
+        description: Runner label; oci-arm for private callers, ubuntu-26.04-arm for public
+        type: string
+        default: ubuntu-26.04-arm
       originating_repo:
         required: true
         type: string
@@ -35,7 +39,7 @@ permissions: {}
 jobs:
   scan:
     name: Scan Security
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ inputs.runner-label }}
     timeout-minutes: 10
     permissions:
       contents: read
