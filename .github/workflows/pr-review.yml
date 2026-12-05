@@ -83,7 +83,7 @@ jobs:
 
       - name: Review PR
         id: review
-        uses: clouatre-labs/aptu@98f2a34e19f30b3cbf7c6973f4c5fddab438520a # main
+        uses: clouatre-labs/aptu@505102cc4627f0bd35951043f71363fad7d0a701 # v0.14.4
         continue-on-error: true
         with:
           github-token: ${{ secrets.installation-token }}
