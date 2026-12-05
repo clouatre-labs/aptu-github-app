@@ -69,7 +69,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gh-cli"
           tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C "$RUNNER_TEMP/gh-cli" --strip-components=1
           echo "$RUNNER_TEMP/gh-cli/bin" >> "$GITHUB_PATH"
-          gh --version
+          "$RUNNER_TEMP/gh-cli/bin/gh" --version
       - name: Mask installation token
         env:
           INSTALLATION_TOKEN: ${{ secrets.installation-token }}
