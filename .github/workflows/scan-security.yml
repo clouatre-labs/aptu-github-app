@@ -124,7 +124,7 @@ jobs:
 
       - name: Run Aptu security scan
         id: scan
-        uses: clouatre-labs/aptu@3cff0e5f54944b7da1986ab784a5f87370050106 # v0.14.3
+        uses: clouatre-labs/aptu@98f2a34e19f30b3cbf7c6973f4c5fddab438520a # main
         with:
           github-token: ${{ secrets.installation-token }}
           scan-path: ${{ inputs.scan_path }}
