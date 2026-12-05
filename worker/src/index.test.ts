@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 aptu-github-app Contributors
 
 import { createHmac } from 'node:crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@octokit/auth-app', () => ({
   createAppAuth: vi.fn(() =>
@@ -217,6 +217,34 @@ const mockEnv = {
   TELEMETRY: makeTelemetryMockNamespace(),
   TELEMETRY_RATE_LIMIT: makeTelemetryRateLimitMockNamespace(),
 };
+
+/** Distinct fake token per permission set, so tests can tell mints apart. */
+function tokenForPerms(perms: Record<string, string> | undefined): string {
+  return `mock-token-${Object.keys(perms ?? {})
+    .sort()
+    .map((key) => `${key}:${perms?.[key]}`)
+    .join('+')}`;
+}
+
+async function mockPerPermissionTokens() {
+  const { createAppAuth } = await import('@octokit/auth-app');
+  // biome-ignore lint/suspicious/noExplicitAny: mocking requires casting to any
+  (createAppAuth as any).mockImplementation(() =>
+    vi.fn().mockImplementation((opts) =>
+      Promise.resolve({
+        token: tokenForPerms(opts?.permissions as Record<string, string>),
+      })
+    )
+  );
+}
+
+async function restoreDefaultTokens() {
+  const { createAppAuth } = await import('@octokit/auth-app');
+  // biome-ignore lint/suspicious/noExplicitAny: restoring mocked auth factory
+  (createAppAuth as any).mockImplementation(() =>
+    vi.fn().mockResolvedValue({ token: 'mock-installation-token' })
+  );
+}
 
 async function callHandler(
   body: string,
@@ -2281,8 +2309,9 @@ describe('InstallationQuota check/record split', () => {
 });
 
 describe('mention commands', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await mockPerPermissionTokens();
     fetchSpy = vi.spyOn(globalThis, 'fetch');
     fetchSpy.mockImplementation((url: string | URL | Request) => {
       const urlStr =
@@ -2310,6 +2339,10 @@ describe('mention commands', () => {
     });
     quotaControl.status = 200;
     quotaControl.overrides = undefined;
+  });
+
+  afterEach(async () => {
+    await restoreDefaultTokens();
   });
 
   it('returns 200 OK without action when comment body does not contain @aptu', async () => {
@@ -2351,17 +2384,93 @@ describe('mention commands', () => {
       String(call[0]).includes('/dispatches')
     );
     expect(dispatchCalls.length).toBe(1);
-    const dispatchBody = JSON.parse(
-      (dispatchCalls[0] as [string, RequestInit])[1].body as string
+    const configCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/contents/.github/aptu.yml')
+    ) as [string, RequestInit];
+    const permissionCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/collaborators/')
+    ) as [string, RequestInit];
+    const dispatchInit = (dispatchCalls[0] as [string, RequestInit])[1];
+    const dispatchBody = JSON.parse(dispatchInit.body as string);
+    const configToken = tokenForPerms({
+      contents: 'read',
+      pull_requests: 'read',
+    });
+    const triageToken = tokenForPerms({ contents: 'read', issues: 'write' });
+    expect(
+      (configCall[1].headers as Record<string, string>).Authorization
+    ).toBe(`token ${configToken}`);
+    expect(
+      (permissionCall[1].headers as Record<string, string>).Authorization
+    ).toBe(`Bearer ${configToken}`);
+    expect((dispatchInit.headers as Record<string, string>).Authorization).toBe(
+      `Bearer ${tokenForPerms({ contents: 'write' })}`
     );
+    expect(
+      (dispatchInit.headers as Record<string, string>).Authorization
+    ).not.toBe(`Bearer ${configToken}`);
     expect(dispatchBody.event_type).toBe('aptu-triage');
     expect(dispatchBody.client_payload.originating_repo).toBe('owner/repo');
     expect(dispatchBody.client_payload.issue_number).toBe(42);
-    expect(dispatchBody.client_payload.trigger_type).toBeUndefined();
+    expect(dispatchBody.client_payload.installation_token).toBe(triageToken);
+    expect(dispatchBody.client_payload.telemetry_enabled).toBeUndefined();
+    expect(Object.keys(dispatchBody.client_payload).length).toBeLessThanOrEqual(
+      10
+    );
     expect(dispatchBody.client_payload.comment_id).toBeUndefined();
     expect(dispatchBody.client_payload.commenter_login).toBeUndefined();
     expect(dispatchBody.client_payload.comment_body).toBeUndefined();
     expect(dispatchBody.client_payload.comment_body_truncated).toBeUndefined();
+  });
+
+  it('returns 500 and does not dispatch when the mention dispatch token mint throws', async () => {
+    const { createAppAuth } = await import('@octokit/auth-app');
+    // biome-ignore lint/suspicious/noExplicitAny: mocking requires casting to any
+    (createAppAuth as any).mockImplementation(
+      vi.fn().mockImplementation(() =>
+        vi.fn().mockImplementation((opts) =>
+          (opts as { permissions?: Record<string, string> }).permissions
+            ?.contents === 'write'
+            ? Promise.reject(new Error('dispatch mint failed'))
+            : Promise.resolve({
+                token: tokenForPerms(
+                  (opts as { permissions?: Record<string, string> }).permissions
+                ),
+              })
+        )
+      )
+    );
+    const body = JSON.stringify({
+      action: 'created',
+      installation: { id: 1 },
+      issue: { number: 42 },
+      comment: {
+        user: { id: 100, login: 'user1' },
+        id: 42,
+        body: '@aptu triage this',
+      },
+      repository: { full_name: 'owner/repo', owner: { login: 'owner' } },
+    });
+    const sig = sign(mockEnv.WEBHOOK_SECRET, body);
+
+    const response = await callHandler(body, {
+      'X-GitHub-Event': 'issue_comment',
+      'X-Hub-Signature-256': sig,
+      'Content-Type': 'application/json',
+    });
+
+    expect(response.status).toBe(500);
+    const dispatchCalls = fetchSpy.mock.calls.filter((call) =>
+      String(call[0]).includes('/dispatches')
+    );
+    expect(dispatchCalls.length).toBe(0);
+    const { captureException } = await import('@sentry/cloudflare');
+    expect(captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: { eventType: 'triage', repo: 'owner/repo' },
+      })
+    );
   });
 
   it('dispatches aptu-review when PR review comment contains @aptu and commenter has read+ access', async () => {
@@ -2387,12 +2496,41 @@ describe('mention commands', () => {
       String(call[0]).includes('/dispatches')
     );
     expect(dispatchCalls.length).toBe(1);
-    const dispatchBody = JSON.parse(
-      (dispatchCalls[0] as [string, RequestInit])[1].body as string
+    const configCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/contents/.github/aptu.yml')
+    ) as [string, RequestInit];
+    const permissionCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/collaborators/')
+    ) as [string, RequestInit];
+    const dispatchInit = (dispatchCalls[0] as [string, RequestInit])[1];
+    const dispatchBody = JSON.parse(dispatchInit.body as string);
+    const configToken = tokenForPerms({
+      contents: 'read',
+      pull_requests: 'read',
+    });
+    const reviewToken = tokenForPerms({
+      contents: 'read',
+      pull_requests: 'write',
+    });
+    expect(
+      (configCall[1].headers as Record<string, string>).Authorization
+    ).toBe(`token ${configToken}`);
+    expect(
+      (permissionCall[1].headers as Record<string, string>).Authorization
+    ).toBe(`Bearer ${configToken}`);
+    expect((dispatchInit.headers as Record<string, string>).Authorization).toBe(
+      `Bearer ${tokenForPerms({ contents: 'write' })}`
     );
+    expect(
+      (dispatchInit.headers as Record<string, string>).Authorization
+    ).not.toBe(`Bearer ${configToken}`);
     expect(dispatchBody.event_type).toBe('aptu-review');
     expect(dispatchBody.client_payload.originating_repo).toBe('owner/repo');
     expect(dispatchBody.client_payload.pull_number).toBe(99);
+    expect(dispatchBody.client_payload.installation_token).toBe(reviewToken);
+    expect(Object.keys(dispatchBody.client_payload).length).toBeLessThanOrEqual(
+      10
+    );
     expect(dispatchBody.client_payload.instructions_file).toBeNull();
     expect(dispatchBody.client_payload.skip_labeled).toBe(false);
   });
@@ -2425,12 +2563,27 @@ describe('mention commands', () => {
       String(call[0]).includes('/dispatches')
     );
     expect(dispatchCalls.length).toBe(1);
-    const dispatchBody = JSON.parse(
-      (dispatchCalls[0] as [string, RequestInit])[1].body as string
-    );
+    const configCall = fetchSpy.mock.calls.find((call) =>
+      String(call[0]).includes('/contents/.github/aptu.yml')
+    ) as [string, RequestInit];
+    const dispatchInit = (dispatchCalls[0] as [string, RequestInit])[1];
+    const dispatchBody = JSON.parse(dispatchInit.body as string);
+    const configToken = tokenForPerms({
+      contents: 'read',
+      pull_requests: 'read',
+    });
+    expect(
+      (configCall[1].headers as Record<string, string>).Authorization
+    ).toBe(`token ${configToken}`);
+    expect(
+      (dispatchInit.headers as Record<string, string>).Authorization
+    ).not.toBe(`Bearer ${configToken}`);
     expect(dispatchBody.event_type).toBe('aptu-review');
     expect(dispatchBody.client_payload.originating_repo).toBe('owner/repo');
     expect(dispatchBody.client_payload.pull_number).toBe(55);
+    expect(dispatchBody.client_payload.installation_token).toBe(
+      tokenForPerms({ contents: 'read', pull_requests: 'write' })
+    );
     expect(dispatchBody.client_payload.instructions_file).toBeNull();
     expect(dispatchBody.client_payload.skip_labeled).toBe(false);
   });
