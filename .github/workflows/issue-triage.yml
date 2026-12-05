@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run Aptu issue triage
-        uses: clouatre-labs/aptu@98f2a34e19f30b3cbf7c6973f4c5fddab438520a # main
+        uses: clouatre-labs/aptu@505102cc4627f0bd35951043f71363fad7d0a701 # v0.14.4
         with:
           github-token: ${{ secrets.installation-token }}
           anthropic-api-key: ${{ secrets.ai-api-key }}
