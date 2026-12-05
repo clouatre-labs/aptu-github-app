@@ -6,7 +6,7 @@ name: Triage Pull Requests
 on:
   workflow_call:
     inputs:
-      runner-label:
+      runner_label:
         description: Runner label; oci-arm for private callers, ubuntu-26.04-arm for public
         type: string
         default: ubuntu-26.04-arm
@@ -51,7 +51,7 @@ permissions: {}
 jobs:
   review:
     name: Review PR
-    runs-on: ${{ inputs.runner-label }}
+    runs-on: ${{ inputs.runner_label }}
     timeout-minutes: 10
     permissions:
       contents: read
