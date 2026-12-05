@@ -663,15 +663,34 @@ export async function handleMentionCommand(
   );
   if (!hasAccess) return new Response('Forbidden', { status: 403 });
 
+  const dispatchToken = await getTokenOr500(
+    env,
+    installationId,
+    repo,
+    PERMS.dispatch,
+    eventType
+  );
+  if (dispatchToken instanceof Response) return dispatchToken;
+
+  const operationToken = await getTokenOr500(
+    env,
+    installationId,
+    repo,
+    isPrComment ? PERMS.review : PERMS.triage,
+    eventType
+  );
+  if (operationToken instanceof Response) return operationToken;
+
   try {
     await dispatchEvent(
-      token,
+      dispatchToken,
       repo,
       dispatchType,
       isPrComment
         ? {
             originating_repo: repo,
             pull_number: number,
+            installation_token: operationToken,
             instructions_file: config?.review?.['instructions-file'] ?? null,
             skip_labeled: config?.review?.['skip-labeled'] ?? false,
             telemetry_enabled: config?.telemetry?.enabled ?? false,
@@ -685,6 +704,7 @@ export async function handleMentionCommand(
         : {
             originating_repo: repo,
             issue_number: number,
+            installation_token: operationToken,
             ...(config?.ai
               ? {
                   ai_provider: config.ai.provider,
@@ -693,7 +713,12 @@ export async function handleMentionCommand(
               : {}),
           }
     );
-  } catch {
+  } catch (error) {
+    captureException(error, { tags: { eventType, repo } });
+    console.error(
+      `Failed to dispatch ${dispatchType} event for ${repo}:`,
+      error
+    );
     return new Response('Internal Server Error', { status: 500 });
   }
 
