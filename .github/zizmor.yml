@@ -2,15 +2,15 @@
 rules:
   ref-version-mismatch:
     ignore:
-    - ci.yml
-    - issue-triage.yml
-    - pr-review.yml
-    - scan-security.yml
-    - security-lint.yml
+      - ci.yml
+      - issue-triage.yml
+      - pr-review.yml
+      - scan-security.yml
+      - security-lint.yml
   stale-action-refs:
     ignore:
-    - ci.yml
-    - issue-triage.yml
-    - pr-review.yml
-    - scan-security.yml
-    - security-lint.yml
+      - ci.yml
+      - issue-triage.yml
+      - pr-review.yml
+      - scan-security.yml
+      - security-lint.yml
