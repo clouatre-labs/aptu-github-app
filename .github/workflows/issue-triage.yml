@@ -46,7 +46,7 @@ jobs:
       issues: write
     steps:
       - name: Install gh
-        uses: clouatre-labs/.github/actions/setup-gh@83029d8a56379b7ceb65d704bc161380976f52c1
+        uses: clouatre-labs/.github/actions/setup-gh@ac2e717d12b9a542cc3a9c0539a8237697e4440c # main
       - name: Verify gh
         shell: bash
         run: gh --version
