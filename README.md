@@ -5,6 +5,9 @@
 
 <h1 align="center">aptu-github-app</h1>
 
+> [!CAUTION]
+> **Archived (December 2026)**: This repository is no longer actively maintained and has been retired in favor of [furet.sh](https://github.com/clouatre-labs/furet.sh), a simplified, local-first deterministic code review CLI. The `aptu-webhook` Cloudflare Worker and the `aptu-dev` GitHub App have been undeployed and retired.
+
 A Cloudflare Worker and GitHub Actions that automate issue triage and PR review for any repository with the aptu GitHub App installed, powered by [aptu](https://aptu.dev). The Worker validates GitHub webhook signatures, reads each repository's `.github/aptu.yml` opt-in config, and dispatches `repository_dispatch` events to the originating repository to trigger aptu-powered triage, review, and security scan workflows via reusable workflows.
 
 ## Architecture
