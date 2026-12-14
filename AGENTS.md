@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Cloudflare Worker and GitHub Actions that automate issue triage and PR review for repositories in the `clouatre-labs` org, powered by aptu.
+Cloudflare Worker and GitHub Actions that automate issue triage and PR review for repositories in the `clouatre-labs` org.
 
 ## Architecture
 
-A single Cloudflare Worker validates GitHub webhook HMAC signatures and dispatches `repository_dispatch` events. GitHub Actions workflows handle App authentication and invoke the aptu CLI for triage and reviews. The Worker is stateless: validate signature, dispatch, return 200.
+A single Cloudflare Worker validates GitHub webhook HMAC signatures and dispatches `repository_dispatch` events. GitHub Actions workflows handle App authentication and invoke the CLI for triage and reviews. The Worker is stateless: validate signature, dispatch, return 200.
 
 ## Key Files
 
@@ -17,12 +17,9 @@ A single Cloudflare Worker validates GitHub webhook HMAC signatures and dispatch
 - `.github/workflows/` -- CI, deploy, issue-triage, pr-review workflows
 - `.github/workflows/ci.yml` -- Lint, typecheck, test, ci-result
 - `.github/workflows/deploy.yml` -- Deploy Worker to Cloudflare
-- `.github/workflows/issue-triage.yml` -- aptu-powered issue triage
-- `.github/workflows/pr-review.yml` -- aptu-powered PR review
+- `.github/workflows/issue-triage.yml` -- issue triage
+- `.github/workflows/pr-review.yml` -- PR review
 - `.github/workflows/scan-security.yml` -- Security scanning workflow
-- `.github/workflows/aptu-review.yml` -- aptu review dispatch handler
-- `.github/workflows/aptu-triage.yml` -- aptu triage dispatch handler
-- `.github/workflows/aptu-scan-security.yml` -- aptu scan dispatch handler
 - `docs/` -- Architecture and design documentation
 
 ## Tooling
@@ -54,7 +51,7 @@ All commits must be GPG-signed with DCO sign-off (`git commit -S --signoff`).
   `**Full Changelog**` compare link). Version increment per conventional-commit types accumulated
   since the last tag (`feat` -> minor, `fix`/`chore`/`docs` -> patch, breaking change -> major).
   No post-tag pin work is required: same-repo dispatchers use relative `uses:` refs, and Renovate
-  automerges cross-repo `clouatre-labs/aptu` action pin bumps; full steps in `CONTRIBUTING.md`
+  automerges first-party action pin bumps; full steps in `CONTRIBUTING.md`
 
 ## Secrets Model
 
@@ -69,7 +66,7 @@ All commits must be GPG-signed with DCO sign-off (`git commit -S --signoff`).
 - Reusable workflow `uses:` refs and action pins must use commit SHAs, not mutable tags (see CVE-2025-30066)
 - Every workflow step must have a `name:` key for readable CI logs
 - Do not duplicate workflow YAML in Markdown files; link to the source file instead (Renovate cannot update SHA pins in Markdown)
-- Renovate manages all workflow/action SHA pin updates (including cross-repo `clouatre-labs/aptu` and `clouatre-labs/aptu-github-app` pins) via the native `github-actions` manager on `@<SHA> # vX.Y.Z` comments; the org preset automerges these first-party pins with no `minimumReleaseAge` hold
+- Renovate manages all workflow/action SHA pin updates (including first-party pins) via the native `github-actions` manager on `@<SHA> # vX.Y.Z` comments; the org preset automerges these first-party pins with no `minimumReleaseAge` hold
 
 ## SPDX Headers
 
